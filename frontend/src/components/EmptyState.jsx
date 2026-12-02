@@ -1,12 +1,4 @@
-// export default function EmptyState({ title, description, action }) {
-//   return (
-//     <div className="card px-6 py-14 text-center">
-//       <h3 className="font-semibold text-slate-900">{title}</h3>
-//       {description && <p className="mt-2 text-sm text-slate-500">{description}</p>}
-//       {action && <div className="mt-5">{action}</div>}
-//     </div>
-//   );
-// }
+
 
 import { Inbox } from 'lucide-react';
 

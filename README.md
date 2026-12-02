@@ -13,7 +13,7 @@ A MERN feedback and survey platform with role-based administration, respondent w
    ```powershell
    npm run install:all
    ```
-2. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI` and `JWT_SECRET`.
+2. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI` and `JWT_SECRET`. Set `GROQ_API_KEY` to enable AI question generation.
    - If `MONGODB_URI` is omitted, the backend starts a temporary local MongoDB instance for development.
 3. Seed a controlled admin account:
    ```powershell

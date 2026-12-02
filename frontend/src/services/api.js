@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { dispatchApiErrorToast, getFriendlyApiErrorMessage } from '../utils/apiErrors';
 
 const api = axios.create({ baseURL: '/api' });
 
@@ -11,6 +12,16 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    const message = getFriendlyApiErrorMessage(error);
+    if (message) {
+      if (error.response?.data && typeof error.response.data === 'object') {
+        error.response.data.message = message;
+      }
+      dispatchApiErrorToast({
+        message,
+        dedupeKey: `api:${error.config?.method || ''}:${error.config?.url || ''}:${error.response?.status || 'network'}:${message}`
+      });
+    }
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');

@@ -10,10 +10,61 @@
 // }
 
 
-import { Link } from 'react-router-dom';
-import { CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
+import api from '../services/api';
+import Loading from '../components/Loading';
 
 export default function SubmissionSuccessPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState('loading');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setStatus('loading');
+    setError('');
+    api.get(`/responses/check/${id}`)
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.submitted) {
+          setStatus('confirmed');
+        } else {
+          navigate('/surveys', { replace: true });
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.response?.data?.message || 'We could not confirm your submission.');
+        setStatus('error');
+      });
+    return () => { active = false; };
+  }, [attempt, id, navigate]);
+
+  if (status === 'loading') return <Loading />;
+  if (status === 'error') {
+    return (
+      <div className="card mx-auto max-w-lg rounded-2xl border border-red-200/80 bg-white p-8 text-center shadow-sm">
+        <AlertCircle size={24} className="mx-auto text-red-600" />
+        <h1 className="mt-4 text-lg font-semibold text-slate-900">Submission not confirmed</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{error}</p>
+        <button
+          type="button"
+          onClick={() => setAttempt((value) => value + 1)}
+          className="btn-primary mt-5"
+        >
+          Retry confirmation
+        </button>
+        <Link to="/surveys" className="btn-secondary mt-3 inline-flex w-full justify-center">
+          Return to available surveys
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-lg px-4 py-12 text-center sm:py-16">
       <div className="card relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white px-8 py-12 shadow-xl shadow-slate-200/60">

@@ -46,8 +46,8 @@
 // }
 
 
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Edit,
@@ -61,17 +61,27 @@ import {
   HelpCircle,
   MessageSquare,
   Calendar,
+CopyPlus,
+Archive,
+RotateCcw,
 } from 'lucide-react';
 import api from '../services/api';
 import Loading from '../components/Loading';
 import EmptyState from '../components/EmptyState';
 import StatusBadge from '../components/StatusBadge';
+import { useToast } from '../context/ToastContext';
 
 export default function SurveyListPage() {
+  const navigate = useNavigate();
+  const { notify } = useToast();
+  const deleteInProgressRef = useRef(false);
   const [surveys, setSurveys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingSurveyId, setDeletingSurveyId] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
 
   // UI-only filter states
   const [statusFilter, setStatusFilter] = useState('all');
@@ -95,7 +105,14 @@ export default function SurveyListPage() {
 
   async function action(id, method, path) {
     try {
-      await api[method](`/surveys/${id}${path === 'delete' ? '' : `/${path}`}`);
+      await api[method](`/surveys/${id}/${path}`);
+      const successMessages = {
+        publish: 'Survey published successfully.',
+        close: 'Survey closed successfully.',
+        reopen: 'Survey reopened successfully.',
+        archive: 'Survey archived successfully.'
+      };
+      if (successMessages[path]) notify('success', successMessages[path]);
       await load();
     } catch (err) {
       setError(err.response?.data?.message || 'Action failed');
@@ -121,6 +138,11 @@ export default function SurveyListPage() {
       label: 'Closed',
       count: surveys.filter((s) => s.status === 'closed').length,
     },
+    {
+      key: 'archived',
+      label: 'Archived',
+      count: surveys.filter((s) => s.status === 'archived').length,
+    },
   ];
 
   const filteredSurveys = surveys.filter((survey) => {
@@ -130,7 +152,46 @@ export default function SurveyListPage() {
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase());
     return matchesStatus && matchesSearch;
+  }).sort((a, b) => {
+    if (sortBy === 'title') return a.title.localeCompare(b.title);
+    if (sortBy === 'responses') return (b.responseCount || 0) - (a.responseCount || 0);
+    if (sortBy === 'oldest') return new Date(a.updatedAt) - new Date(b.updatedAt);
+    return new Date(b.updatedAt) - new Date(a.updatedAt);
   });
+
+  async function duplicateSurvey(surveyId) {
+    setError('');
+    try {
+      const { data } = await api.post(`/surveys/${surveyId}/duplicate`);
+      notify('success', 'Survey duplicated successfully.');
+      navigate(`/admin/surveys/${data.survey._id}/edit`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to duplicate survey');
+    }
+  }
+
+  async function confirmDeleteSurvey() {
+    if (!pendingDelete || deleteInProgressRef.current) return;
+    const surveyId = pendingDelete._id;
+    deleteInProgressRef.current = true;
+    setDeletingSurveyId(surveyId);
+    setDeleteError('');
+    setError('');
+    try {
+      await api.delete(`/surveys/${surveyId}`);
+      setSurveys((items) => items.filter((survey) => survey._id !== surveyId));
+      setPendingDelete(null);
+      notify('success', 'Survey deleted successfully.');
+    } catch (deleteRequestError) {
+      const message = deleteRequestError.response?.data?.message ||
+        'Unable to delete survey. Please try again.';
+      setDeleteError(message);
+      notify('error', message);
+    } finally {
+      deleteInProgressRef.current = false;
+      setDeletingSurveyId('');
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -226,6 +287,20 @@ export default function SurveyListPage() {
               </button>
             )}
           </div>
+          <label className="text-xs font-medium text-slate-600">
+            Sort
+            <select
+              className="input ml-2 w-auto py-2 text-xs"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value)}
+              aria-label="Sort surveys"
+            >
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="title">Title</option>
+              <option value="responses">Response count</option>
+            </select>
+          </label>
         </div>
       )}
 
@@ -270,7 +345,7 @@ export default function SurveyListPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h2 className="truncate text-base font-semibold text-slate-900 transition-colors group-hover:text-brand-600">
-                    {survey.title}
+                    {survey.title || 'Untitled draft'}
                   </h2>
                   <StatusBadge status={survey.status} />
                 </div>
@@ -314,28 +389,63 @@ export default function SurveyListPage() {
                       <Upload size={15} />
                       <span>Publish</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingDelete(survey)}
-                      className="inline-flex items-center justify-center rounded-lg border border-transparent p-2 text-slate-400 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                      title="Delete"
-                      aria-label="Delete survey"
-                    >
-                      <Trash2 size={16} />
-                    </button>
                   </>
                 )}
 
                 {survey.status === 'published' && (
-                  <button
-                    type="button"
-                    onClick={() => action(survey._id, 'patch', 'close')}
-                    className="btn-secondary inline-flex items-center gap-1.5 text-xs transition-all duration-150 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700 active:scale-[0.98]"
-                  >
-                    <Lock size={15} />
-                    <span>Close</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => action(survey._id, 'patch', 'close')}
+                      className="btn-secondary inline-flex items-center gap-1.5 text-xs transition-all duration-150 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700 active:scale-[0.98]"
+                    >
+                      <Lock size={15} />
+                      <span>Close</span>
+                    </button>
+                  </>
                 )}
+
+                {survey.status === 'closed' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => action(survey._id, 'patch', 'reopen')}
+                      className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+                    >
+                      <RotateCcw size={15} />
+                      <span>Reopen</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => action(survey._id, 'patch', 'archive')}
+                      className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+                    >
+                      <Archive size={15} />
+                      <span>Archive</span>
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError('');
+                    setPendingDelete(survey);
+                  }}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs transition-all duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.98]"
+                >
+                  <Trash2 size={15} />
+                  <span>Delete</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => duplicateSurvey(survey._id)}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+                >
+                  <CopyPlus size={15} />
+                  <span>Duplicate</span>
+                </button>
 
                 <Link
                   to={`/admin/surveys/${survey._id}/results`}
@@ -367,31 +477,35 @@ export default function SurveyListPage() {
                   id="delete-survey-title"
                   className="text-lg font-semibold text-slate-900"
                 >
-                  Delete draft survey?
+                  Delete survey?
                 </h2>
                 <p className="mt-1.5 text-sm leading-6 text-slate-500">
-                  “{pendingDelete.title}” will be permanently deleted.
+                  Are you sure you want to delete this survey? This action cannot be undone.
                 </p>
               </div>
             </div>
+            {deleteError && (
+              <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                {deleteError}
+              </p>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setPendingDelete(null)}
                 className="btn-secondary"
+                disabled={Boolean(deletingSurveyId)}
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={async () => {
-                  await action(pendingDelete._id, 'delete', 'delete');
-                  setPendingDelete(null);
-                }}
+                onClick={confirmDeleteSurvey}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 active:scale-[0.98]"
+                disabled={deletingSurveyId === pendingDelete._id}
               >
                 <Trash2 size={16} />
-                <span>Delete</span>
+                <span>{deletingSurveyId === pendingDelete._id ? 'Deleting...' : 'Delete'}</span>
               </button>
             </div>
           </div>

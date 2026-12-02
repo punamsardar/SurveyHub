@@ -52,6 +52,8 @@ import {
   X,
   Clock,
   HelpCircle,
+  CalendarDays,
+  History,
 } from 'lucide-react';
 import api from '../services/api';
 import Loading from '../components/Loading';
@@ -59,26 +61,26 @@ import EmptyState from '../components/EmptyState';
 
 export default function AvailableSurveysPage() {
   const [surveys, setSurveys] = useState([]);
+  const [history, setHistory] = useState([]);
   const [submitted, setSubmitted] = useState({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   // UI-only filter states
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    api
-      .get('/surveys/available')
-      .then(async ({ data }) => {
-        setSurveys(data.surveys);
-        const checks = await Promise.all(
-          data.surveys.map(async (survey) => {
-            const result = await api.get(`/responses/check/${survey._id}`);
-            return [survey._id, result.data.submitted];
-          })
-        );
-        setSubmitted(Object.fromEntries(checks));
+    Promise.all([api.get('/surveys/available'), api.get('/responses/mine')])
+      .then(([availableResult, historyResult]) => {
+        const responses = historyResult.data.responses || [];
+        setSurveys(availableResult.data.surveys);
+        setHistory(responses);
+        setSubmitted(Object.fromEntries(
+          responses.map((response) => [String(response.surveyId), true])
+        ));
       })
+      .catch((err) => setError(err.response?.data?.message || 'Unable to load surveys'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -119,6 +121,12 @@ export default function AvailableSurveysPage() {
             Share your feedback by completing an open survey
           </p>
         </div>
+
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+            {error}
+          </div>
+        )}
 
         {surveys.length > 0 && (
           <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 shadow-sm sm:self-auto">
@@ -310,6 +318,40 @@ export default function AvailableSurveysPage() {
           })}
         </div>
       )}
+
+      <section className="card overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+            <History size={17} />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Submission history</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Surveys you have completed, including surveys that have since closed.</p>
+          </div>
+        </div>
+        {history.length ? (
+          <ul className="divide-y divide-slate-100">
+            {history.map((response) => (
+              <li key={`${response.surveyId}-${response.submittedAt}`} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">{response.surveyTitle}</p>
+                  <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-500">
+                    <CalendarDays size={13} />
+                    Submitted {new Date(response.submittedAt).toLocaleString()}
+                  </p>
+                </div>
+                <span className="w-fit rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  Completed
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="px-5 py-8 text-center text-sm text-slate-500">
+            Your completed surveys will appear here.
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -70,15 +70,27 @@ import {
   Menu,
   X,
   Sparkles,
+  LayoutTemplate,
+  Moon,
+  Sun,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import NotificationCenter from '../components/NotificationCenter';
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(
+    () => window.localStorage.getItem('surveyhub-theme') === 'dark'
+  );
   const admin = user?.role === 'admin';
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    window.localStorage.setItem('surveyhub-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
 
   function signOut() {
     logout();
@@ -90,6 +102,7 @@ export default function AppLayout() {
         { to: '/admin', label: 'Dashboard', icon: LayoutDashboard },
         { to: '/admin/surveys', label: 'My Surveys', icon: ClipboardList },
         { to: '/admin/surveys/new', label: 'Create Survey', icon: Plus },
+        { to: '/admin/templates', label: 'Templates', icon: LayoutTemplate },
       ]
     : [
         { to: '/surveys', label: 'Available Surveys', icon: ClipboardList },
@@ -229,9 +242,21 @@ export default function AppLayout() {
             <Menu size={20} />
           </button>
 
-          <div className="ml-auto inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-600">
-            <Sparkles size={13} className="text-brand-600" />
-            <span>Feedback &amp; Survey Platform</span>
+          <div className="ml-auto flex items-center gap-2">
+            <NotificationCenter role={user?.role} />
+            <button
+              type="button"
+              onClick={() => setDarkMode((value) => !value)}
+              className="rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <div className="hidden items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-600 sm:inline-flex">
+              <Sparkles size={13} className="text-brand-600" />
+              <span>Feedback &amp; Survey Platform</span>
+            </div>
           </div>
         </header>
 

@@ -25,6 +25,11 @@ export default function StatusBadge({ status }) {
       dot: 'bg-slate-400',
       pulse: false,
     },
+    archived: {
+      badge: 'bg-violet-50/90 text-violet-700 ring-1 ring-inset ring-violet-200/80',
+      dot: 'bg-violet-500',
+      pulse: false,
+    },
   };
 
   const current = config[status] || config.draft;
